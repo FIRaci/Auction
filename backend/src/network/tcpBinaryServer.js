@@ -422,11 +422,285 @@ class TcpBinaryServer {
       return;
     }
 
+    if (opcode === OPCODES.AUTH_REGISTER) {
+      const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      const fullName = typeof payload.fullName === 'string' ? payload.fullName.trim() : '';
+      const phone = typeof payload.phone === 'string' && payload.phone.trim() ? payload.phone.trim().slice(0, 30) : null;
+
+      if (!email || !email.includes('@') || password.length < 6 || fullName.length < 2) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          code: 'INVALID_INPUT',
+          message: 'Email hợp lệ, mật khẩu >= 6 ký tự và họ tên >= 2 ký tự là bắt buộc',
+        });
+        return;
+      }
+
+      const existing = await prisma.user.findUnique({ where: { email } });
+      if (existing) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          code: 'EMAIL_EXISTS',
+          message: `Email ${email} đã được đăng ký`,
+        });
+        return;
+      }
+
+      if (session.user && session.roomId) {
+        const oldRoomId = session.roomId;
+        await PresenceService.leaveRoom(session.user.id, oldRoomId);
+        if (auctionEngine.io) {
+          const members = await PresenceService.getRoomMembers(oldRoomId);
+          auctionEngine.io.to(`room_${oldRoomId}`).emit('room_members_updated', members);
+        }
+      }
+      session.roomId = null;
+      session.adminStream = false;
+
+      const passwordHash = await bcrypt.hash(password, 10);
+      const user = await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          fullName: fullName.slice(0, 120),
+          phone,
+          role: 'MEMBER',
+          balance: 100000000,
+        },
+      });
+
+      session.user = {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        balance: user.balance,
+      };
+      session.state = STATES.AUTHENTICATED;
+
+      await auditLogService.logEvent({
+        eventType: 'TCP_AUTH_REGISTER',
+        severity: 'INFO',
+        transport: 'TCP_BINARY',
+        actor: session.user,
+        sourceAddr: session.remoteAddr,
+        workerInfo: workerTag,
+        latencyMs: elapsedMs(),
+        message: `${user.fullName} đăng ký tài khoản mới qua Console TCP Binary`,
+        details: { email: user.email, balance: user.balance },
+      });
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Đăng ký & đăng nhập thành công: ${user.fullName} (MEMBER)`,
+        data: { user: session.user, fd: session.fd, state: session.state },
+      });
+      return;
+    }
+
     if (!session.user) {
       this.sendFrame(session, OPCODES.RESPONSE_ERR, {
         reqOpcode: opcode,
         code: 'UNAUTHORIZED',
         message: 'Cần xác thực LOGIN trước khi gửi lệnh đấu giá',
+      });
+      return;
+    }
+
+    if (opcode === OPCODES.AUTH_LOGOUT) {
+      const prevUser = session.user;
+      const prevRoom = session.roomId;
+      if (prevRoom) {
+        await PresenceService.leaveRoom(prevUser.id, prevRoom);
+        if (auctionEngine.io) {
+          const members = await PresenceService.getRoomMembers(prevRoom);
+          auctionEngine.io.to(`room_${prevRoom}`).emit('room_members_updated', members);
+        }
+      }
+      session.user = null;
+      session.roomId = null;
+      session.adminStream = false;
+      session.state = STATES.CONNECTED;
+
+      await auditLogService.logEvent({
+        eventType: 'TCP_AUTH_LOGOUT',
+        severity: 'INFO',
+        transport: 'TCP_BINARY',
+        actor: prevUser,
+        roomId: prevRoom,
+        sourceAddr: session.remoteAddr,
+        workerInfo: workerTag,
+        latencyMs: elapsedMs(),
+        message: `${prevUser.fullName} đã đăng xuất khỏi Console TCP Binary`,
+      });
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Đã đăng xuất tài khoản ${prevUser.email}`,
+        data: { state: session.state },
+      });
+      return;
+    }
+
+    if (opcode === OPCODES.USER_PROFILE) {
+      const freshUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { id: true, email: true, fullName: true, phone: true, role: true, balance: true, createdAt: true },
+      });
+      if (!freshUser) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, { reqOpcode: opcode, message: 'Không tìm thấy tài khoản' });
+        return;
+      }
+      session.user.balance = freshUser.balance;
+      session.user.role = freshUser.role;
+      session.user.fullName = freshUser.fullName;
+
+      const wonItems = await prisma.item.findMany({
+        where: { winnerId: freshUser.id, status: 'SOLD' },
+        orderBy: { soldAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          title: true,
+          soldPrice: true,
+          soldType: true,
+          soldAt: true,
+          room: { select: { id: true, code: true, title: true } },
+        },
+      });
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Hồ sơ tài khoản ${freshUser.fullName}`,
+        data: { user: freshUser, roomId: session.roomId, state: session.state, wonItems },
+      });
+      return;
+    }
+
+    if (opcode === OPCODES.CREATE_ROOM) {
+      const title = typeof payload.title === 'string' ? payload.title.trim() : '';
+      const description = typeof payload.description === 'string' ? payload.description.trim().slice(0, 1000) : '';
+      const customCode = typeof payload.code === 'string' && payload.code.trim()
+        ? payload.code.trim().toUpperCase().slice(0, 40)
+        : '';
+
+      if (!title || title.length > 200) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Tên phòng không hợp lệ (vd: createroom Ten phong|MA-PHONG|Mo ta)',
+        });
+        return;
+      }
+
+      const roomCode = customCode || `ROYAL-${Math.floor(1000 + Math.random() * 9000)}`;
+      const existing = await prisma.room.findUnique({ where: { code: roomCode } });
+      if (existing) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: `Mã phòng "${roomCode}" đã tồn tại, vui lòng chọn mã khác`,
+        });
+        return;
+      }
+
+      const newRoom = await prisma.room.create({
+        data: {
+          title,
+          description,
+          code: roomCode,
+          status: 'UPCOMING',
+          createdById: session.user.id,
+        },
+        include: { creator: { select: { id: true, fullName: true } } },
+      });
+
+      await auditLogService.logEvent({
+        eventType: 'ROOM_CREATED',
+        transport: 'TCP_BINARY',
+        roomId: newRoom.id,
+        actor: session.user,
+        sourceAddr: session.remoteAddr,
+        workerInfo: workerTag,
+        latencyMs: elapsedMs(),
+        message: `${session.user.fullName} tạo phòng mới "${newRoom.title}" (${newRoom.code}) qua TCP Binary`,
+        details: { code: newRoom.code, status: newRoom.status },
+      });
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Đã tạo phòng #${newRoom.id} [${newRoom.code}] (${newRoom.status})`,
+        data: { room: newRoom },
+      });
+      return;
+    }
+
+    if (opcode === OPCODES.START_ROOM) {
+      const targetRoom = await this.resolveRoom(payload.roomCode || payload.roomId, session.roomId);
+      if (!targetRoom) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Chưa xác định phòng cần mở phiên (vd: startroom <RoomID|Mã>)',
+        });
+        return;
+      }
+      const room = await prisma.room.findUnique({ where: { id: targetRoom.id } });
+      if (!room) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, { reqOpcode: opcode, message: 'Không tìm thấy phòng' });
+        return;
+      }
+      if (room.createdById !== session.user.id && session.user.role !== 'ADMIN') {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          code: 'FORBIDDEN',
+          message: 'Chỉ chủ phòng hoặc ADMIN mới được mở phiên đấu giá',
+        });
+        return;
+      }
+      if (room.status === 'ENDED') {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Phòng đấu giá đã kết thúc, không thể mở lại',
+        });
+        return;
+      }
+
+      if (room.status !== 'LIVE') {
+        await prisma.room.update({ where: { id: room.id }, data: { status: 'LIVE' } });
+      }
+      const initData = await auctionEngine.initRoom(room.id);
+      const members = await PresenceService.getRoomMembers(room.id);
+
+      if (auctionEngine.io) {
+        auctionEngine.io.emit('room_status_changed', { roomId: room.id, status: 'LIVE' });
+      }
+
+      await auditLogService.logEvent({
+        eventType: 'ROOM_STARTED',
+        transport: 'TCP_BINARY',
+        roomId: room.id,
+        actor: session.user,
+        sourceAddr: session.remoteAddr,
+        workerInfo: workerTag,
+        latencyMs: elapsedMs(),
+        message: `${session.user.fullName} đã mở phiên LIVE cho phòng #${room.id} [${room.code}] qua TCP Binary`,
+      });
+
+      const safeState = initData?.state
+        ? {
+            roomId: initData.state.roomId,
+            activeItemId: initData.state.activeItemId,
+            callStage: initData.state.callStage,
+            callDeadline: initData.state.callDeadline,
+            idleDeadline: initData.state.idleDeadline,
+            highestBid: initData.state.highestBid,
+            demoMode: auctionEngine.config.demoMode,
+          }
+        : null;
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Đã mở phiên LIVE cho phòng #${room.id} [${room.code}]`,
+        data: { room: initData?.room, state: safeState, members },
       });
       return;
     }
@@ -552,7 +826,9 @@ class TcpBinaryServer {
             activeItemId: initData.state.activeItemId,
             callStage: initData.state.callStage,
             callDeadline: initData.state.callDeadline,
+            idleDeadline: initData.state.idleDeadline,
             highestBid: initData.state.highestBid,
+            demoMode: auctionEngine.config.demoMode,
           }
         : null;
       this.sendFrame(session, OPCODES.RESPONSE_OK, {

@@ -79,6 +79,11 @@
 #define OP_BUY_NOW        0x08
 #define OP_SELL_ITEM      0x09
 #define OP_ADMIN_CMD      0x0A
+#define OP_AUTH_REGISTER  0x0B
+#define OP_AUTH_LOGOUT    0x0C
+#define OP_USER_PROFILE   0x0D
+#define OP_CREATE_ROOM    0x0E
+#define OP_START_ROOM     0x0F
 
 #define OP_RESPONSE_OK    0x81
 #define OP_RESPONSE_ERR   0x82

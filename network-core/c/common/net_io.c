@@ -383,9 +383,14 @@ const char *opcode_name(uint8_t op) {
     case OP_ROOM_STATUS:  return "OP_ROOM_STATUS";
     case OP_PLACE_BID:    return "OP_PLACE_BID";
     case OP_BUY_NOW:      return "OP_BUY_NOW";
-    case OP_SELL_ITEM:    return "OP_SELL_ITEM";
-    case OP_ADMIN_CMD:    return "OP_ADMIN_CMD";
-    case OP_RESPONSE_OK:  return "OP_RESPONSE_OK";
+    case OP_SELL_ITEM:     return "OP_SELL_ITEM";
+    case OP_ADMIN_CMD:     return "OP_ADMIN_CMD";
+    case OP_AUTH_REGISTER: return "OP_AUTH_REGISTER";
+    case OP_AUTH_LOGOUT:   return "OP_AUTH_LOGOUT";
+    case OP_USER_PROFILE:  return "OP_USER_PROFILE";
+    case OP_CREATE_ROOM:   return "OP_CREATE_ROOM";
+    case OP_START_ROOM:    return "OP_START_ROOM";
+    case OP_RESPONSE_OK:   return "OP_RESPONSE_OK";
     case OP_RESPONSE_ERR: return "OP_RESPONSE_ERR";
     case OP_EVENT_PUSH:   return "OP_EVENT_PUSH";
     default:              return "OP_UNKNOWN";
