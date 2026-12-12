@@ -6,6 +6,7 @@ import { useSocket } from '../context/SocketContext';
 import { ThreeCallCountdownBanner } from '../components/room/three-call-countdown-banner';
 import { LiveBiddingConsole } from '../components/room/live-bidding-console';
 import { LiveBidStreamAndQueue } from '../components/room/live-bid-stream-and-queue';
+import { WinnerSpotlightBanner } from '../components/room/winner-spotlight-banner';
 
 export function RoomDetailPage({
   roomId,
@@ -36,6 +37,7 @@ export function RoomDetailPage({
   const [bidding, setBidding] = useState(false);
   const [buyingNow, setBuyingNow] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [winnerSpotlight, setWinnerSpotlight] = useState(null);
 
   const fetchRoomDetails = useCallback(async () => {
     if (!roomId) return;
@@ -66,6 +68,7 @@ export function RoomDetailPage({
       if (data.engineState) {
         setCallStage(data.engineState.callStage || 0);
         setCallDeadline(data.engineState.callDeadline || null);
+        setIdleDeadline(data.engineState.idleDeadline || null);
         setDemoMode(Boolean(data.engineState.demoMode));
       }
     } catch (err) {
@@ -124,6 +127,7 @@ export function RoomDetailPage({
         if (res.state) {
           setCallStage(res.state.callStage || 0);
           setCallDeadline(res.state.callDeadline || null);
+          setIdleDeadline(res.state.idleDeadline || null);
           setDemoMode(Boolean(res.state.demoMode));
         }
       }
@@ -141,7 +145,9 @@ export function RoomDetailPage({
       }
       setCallStage(0);
       setCallDeadline(null);
-      if (payload?.idleTimeoutSeconds) {
+      if (payload?.idleDeadline) {
+        setIdleDeadline(payload.idleDeadline);
+      } else if (payload?.idleTimeoutSeconds) {
         setIdleDeadline(new Date(Date.now() + payload.idleTimeoutSeconds * 1000).toISOString());
       }
       if (payload?.message) {
@@ -165,13 +171,16 @@ export function RoomDetailPage({
     };
 
     const handleItemActivated = (payload) => {
+      setWinnerSpotlight(null);
       if (payload?.item) {
         setActiveItem(payload.item);
         setBids([]);
       }
       setCallStage(0);
       setCallDeadline(null);
-      if (payload?.idleTimeoutSeconds) {
+      if (payload?.idleDeadline) {
+        setIdleDeadline(payload.idleDeadline);
+      } else if (payload?.idleTimeoutSeconds) {
         setIdleDeadline(new Date(Date.now() + payload.idleTimeoutSeconds * 1000).toISOString());
       }
       fetchRoomDetails();
@@ -181,6 +190,15 @@ export function RoomDetailPage({
       setCallStage(0);
       setCallDeadline(null);
       setIdleDeadline(null);
+      setWinnerSpotlight({
+        result: payload?.result || 'SOLD',
+        soldType: 'AUCTION',
+        itemTitle: payload?.item?.title || 'Vật phẩm',
+        winnerName: payload?.winner?.fullName || payload?.item?.winner?.fullName || 'Hội viên',
+        soldPrice: payload?.soldPrice || payload?.item?.soldPrice || 0,
+        startingPrice: payload?.startingPrice || payload?.item?.startingPrice || 0,
+        bidCount: payload?.bidCount || 0,
+      });
       setFeedback({
         type: payload?.result === 'SOLD' ? 'success' : 'error',
         message: payload?.message || 'Đã gõ búa kết thúc lượt đấu giá.',
@@ -192,6 +210,15 @@ export function RoomDetailPage({
       setCallStage(0);
       setCallDeadline(null);
       setIdleDeadline(null);
+      setWinnerSpotlight({
+        result: 'SOLD',
+        soldType: 'BUY_NOW',
+        itemTitle: payload?.item?.title || 'Vật phẩm',
+        winnerName: payload?.buyer?.fullName || payload?.item?.winner?.fullName || 'Hội viên',
+        soldPrice: payload?.soldPrice || payload?.item?.soldPrice || 0,
+        startingPrice: payload?.startingPrice || payload?.item?.startingPrice || 0,
+        bidCount: payload?.bidCount || 0,
+      });
       setFeedback({
         type: 'success',
         message:
@@ -238,6 +265,7 @@ export function RoomDetailPage({
     socket.on('room_members_updated', handleRoomMembersUpdated);
     socket.on('room_ended', handleRoomEnded);
     socket.on('item_added_to_queue', handleQueueAdded);
+    socket.on('item_removed_from_queue', handleQueueAdded);
     socket.on('room_updated', handleRoomUpdated);
     socket.on('system_setting_changed', handleSettingChanged);
 
@@ -251,6 +279,7 @@ export function RoomDetailPage({
       socket.off('room_members_updated', handleRoomMembersUpdated);
       socket.off('room_ended', handleRoomEnded);
       socket.off('item_added_to_queue', handleQueueAdded);
+      socket.off('item_removed_from_queue', handleQueueAdded);
       socket.off('room_updated', handleRoomUpdated);
       socket.off('system_setting_changed', handleSettingChanged);
     };
@@ -478,6 +507,12 @@ export function RoomDetailPage({
           </div>
         ) : (
           <>
+            {/* Winner Spotlight Announcement */}
+            <WinnerSpotlightBanner
+              announcement={winnerSpotlight}
+              onDismiss={() => setWinnerSpotlight(null)}
+            />
+
             {/* Three Call Countdown Banner */}
             <ThreeCallCountdownBanner
               callStage={callStage}

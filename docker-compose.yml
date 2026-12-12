@@ -7,11 +7,13 @@ services:
     restart: unless-stopped
     ports:
       - "5000:5000"
+      - "5001:5001"
+      - "5002:5002/udp"
     environment:
       - PORT=5000
       - NODE_ENV=production
       - DATABASE_URL=file:./dev.db
-      - JWT_SECRET=royal_auction_super_secret_jwt_key_2026
+      - JWT_SECRET=${JWT_SECRET:-royal_auction_dev_secret_change_in_prod}
       - CORS_ORIGIN=http://localhost:3000,http://localhost:5173,http://localhost:80
     volumes:
       - backend-data:/app/prisma

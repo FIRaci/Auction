@@ -1,6 +1,7 @@
 const prisma = require('../config/prisma');
 const PresenceService = require('../services/presenceService');
 const auctionEngine = require('../services/auctionEngine');
+const auditLogService = require('../services/auditLogService');
 
 async function getRooms(req, res) {
   try {
@@ -76,7 +77,7 @@ async function getRoomById(req, res) {
             winner: { select: { id: true, fullName: true } },
             bids: {
               orderBy: { createdAt: 'desc' },
-              take: 5,
+              take: 50,
               include: { bidder: { select: { id: true, fullName: true } } },
             },
           },
@@ -84,6 +85,17 @@ async function getRoomById(req, res) {
         eventLogs: {
           orderBy: { createdAt: 'desc' },
           take: 30,
+          select: {
+            id: true,
+            roomId: true,
+            itemId: true,
+            eventType: true,
+            severity: true,
+            transport: true,
+            actorName: true,
+            message: true,
+            createdAt: true,
+          },
         },
       },
     });
@@ -108,6 +120,7 @@ async function getRoomById(req, res) {
         engineState: {
           callStage: roomState.callStage,
           callDeadline: roomState.callDeadline,
+          idleDeadline: roomState.idleDeadline,
           demoMode: auctionEngine.config.demoMode,
         },
       },
@@ -147,6 +160,16 @@ async function createRoom(req, res) {
       },
     });
 
+    await auditLogService.logEvent({
+      eventType: 'ROOM_CREATED',
+      transport: 'HTTP',
+      roomId: newRoom.id,
+      actor: req.user,
+      sourceAddr: req.ip,
+      message: `${req.user.fullName} đã tạo phòng đấu giá mới "${newRoom.title}" (${newRoom.code})`,
+      details: { code: newRoom.code, status: newRoom.status },
+    });
+
     return res.status(201).json({
       success: true,
       message: 'Tạo phòng đấu giá thành công',
@@ -161,6 +184,9 @@ async function createRoom(req, res) {
 async function joinRoom(req, res) {
   try {
     const roomId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(roomId) || roomId <= 0) {
+      return res.status(400).json({ success: false, message: 'ID phòng không hợp lệ' });
+    }
     const userId = req.user.id;
 
     const room = await prisma.room.findUnique({ where: { id: roomId } });
@@ -169,6 +195,9 @@ async function joinRoom(req, res) {
     }
 
     const presenceResult = await PresenceService.joinRoom(userId, roomId);
+    if (!presenceResult.success) {
+      return res.status(500).json({ success: false, message: presenceResult.error || 'Không thể tham gia phòng đấu giá' });
+    }
 
     return res.json({
       success: true,
@@ -195,11 +224,61 @@ async function leaveRoom(req, res) {
   }
 }
 
+async function startRoom(req, res) {
+  try {
+    const roomId = parseInt(req.params.id, 10);
+    if (Number.isNaN(roomId)) {
+      return res.status(400).json({ success: false, message: 'ID phòng không hợp lệ' });
+    }
+
+    const room = await prisma.room.findUnique({ where: { id: roomId } });
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Phòng đấu giá không tồn tại' });
+    }
+
+    if (room.createdById !== req.user.id && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Chỉ chủ phòng hoặc Quản trị viên mới được mở phiên đấu giá' });
+    }
+
+    if (room.status === 'ENDED') {
+      return res.status(400).json({ success: false, message: 'Phòng đấu giá đã kết thúc, không thể mở lại' });
+    }
+
+    const updatedRoom = await prisma.room.update({
+      where: { id: roomId },
+      data: { status: 'LIVE' },
+      include: { items: { orderBy: { queueOrder: 'asc' } } },
+    });
+
+    await auctionEngine.initRoom(roomId);
+
+    if (auctionEngine.io) {
+      auctionEngine.io.to(`room_${roomId}`).emit('room_updated', updatedRoom);
+    }
+
+    await auditLogService.logEvent({
+      eventType: 'ROOM_STARTED',
+      severity: 'INFO',
+      transport: 'HTTP',
+      roomId,
+      actor: req.user,
+      sourceAddr: req.ip,
+      message: `${req.user.fullName} đã mở phiên đấu giá phòng #${roomId} (${updatedRoom.code})`,
+    });
+
+    return res.json({ success: true, message: 'Đã mở phiên đấu giá (LIVE)', data: updatedRoom });
+  } catch (error) {
+    console.error('Lỗi startRoom:', error);
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi mở phiên đấu giá' });
+  }
+}
+
 module.exports = {
   getRooms,
   getRoomById,
   createRoom,
   joinRoom,
   leaveRoom,
+  startRoom,
 };
 

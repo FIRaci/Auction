@@ -1,26 +1,30 @@
 # System Architecture & Technical Blueprint
 
-## 1. Kiến trúc tổng thể (Architecture Overview)
+## 1. Kiến trúc tổng thể (Hybrid Multi-Plane Architecture)
 
 ```
-[ Client: React + Tailwind + Lucide ]
-             │
-             ├──────────── HTTPS / REST API ───────────┐
-             │                                         ▼
-             │                              [ Express.js API Server ]
-             │                                         │
-             ├────────── WSS / Socket.IO ──────────────┤
-             │                                         ▼
-             │                           [ Realtime Auction Engine ]
-             │                             - FIFO Queue Manager
-             │                             - Presence & Room Constraint
-             │                             - 3-Call Countdown Timer
-             │                                         │
-             ▼                                         ▼
-[ Docker Environment ] <────────────────────── [ Prisma ORM ]
-                                                       │
-                                                       ▼
-                                            [ PostgreSQL Database ]
++-----------------------------------------------------------------------------+
+|                           CLIENTS & CONSOLE CLIs                            |
+| [Web: React + Socket.IO]   [C CLI Client (select)]   [Node Console CLI]     |
++------------+-------------------------+---------------------------+----------+
+             | HTTP/WS (:5000)         | Binary TCP (:5001/:5003)  | UDP (:5002)
+             v                         v                           v
++------------+-------------------------+---------------------------+----------+
+|  [Express API + Socket.IO (:5000)]   | [Raw TCP Binary Gateway (:5001)]     |
+|                                      | [C Poll/Thread/Fork Gateway (:5003)] |
+|                                      | [UDP ARQ Telemetry Engine (:5002)]   |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                    REALTIME AUCTION CORE & LTM WORKERS                      |
+|  - AuctionEngine (FIFO Queue, 3-Call Countdown, Single-Room Presence)       |
+|  - AuditLogService -> child_process.fork() Worker (IPC + Rotating .log)     |
+|                    -> worker_threads (HMAC Frame Seal + p95 Latency Stats)  |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
+                         [ SQLite / PostgreSQL via Prisma ]
 ```
 
 ## 2. Mô hình dữ liệu Prisma (Entity Relationship)

@@ -6,6 +6,7 @@ const { authenticateJWT, optionalAuth } = require('../middlewares/auth');
 router.get('/', optionalAuth, roomController.getRooms);
 router.get('/:id', optionalAuth, roomController.getRoomById);
 router.post('/', authenticateJWT, roomController.createRoom);
+router.post('/:id/start', authenticateJWT, roomController.startRoom);
 router.post('/:id/join', authenticateJWT, roomController.joinRoom);
 router.post('/:id/leave', authenticateJWT, roomController.leaveRoom);
 

@@ -91,15 +91,28 @@ model RoomParticipant {
 }
 
 model AuctionEventLog {
-  id        Int      @id @default(autoincrement())
-  roomId    Int
-  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  itemId    Int?
-  item      Item?    @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  eventType String
-  message   String
-  details   String?
-  createdAt DateTime @default(now())
+  id         Int      @id @default(autoincrement())
+  roomId     Int?
+  room       Room?    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  itemId     Int?
+  item       Item?    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  eventType  String
+  severity   String   @default("INFO") // "INFO", "WARN", "ERROR", "SECURITY"
+  transport  String   @default("SYSTEM") // "HTTP", "WS", "TCP_BINARY", "UDP", "IPC_FORK", "WORKER_THREAD", "SYSTEM"
+  actorId    Int?
+  actorEmail String?
+  actorName  String?
+  sourceAddr String?
+  workerInfo String?
+  latencyMs  Float?
+  message    String
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([eventType])
+  @@index([transport])
+  @@index([severity])
 }
 
 model SystemSetting {

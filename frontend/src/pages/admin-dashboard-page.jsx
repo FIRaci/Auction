@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  FileText,
   Gavel,
   Play,
   Plus,
@@ -17,6 +18,7 @@ import {
 import { apiRequest, formatVND } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { HoverShieldCheckIcon } from '../components/icons/itshover-animated-icons';
+import { AdminAuditLogsPanel } from '../components/admin/admin-audit-logs-panel';
 
 export function AdminDashboardPage({
   onEnterRoom,
@@ -28,6 +30,7 @@ export function AdminDashboardPage({
   const [rooms, setRooms] = useState([]);
   const [users, setUsers] = useState([]);
   const [expandedRoomId, setExpandedRoomId] = useState(null);
+  const [activeTab, setActiveTab] = useState('control');
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState('');
   const [notice, setNotice] = useState(null);
@@ -181,11 +184,41 @@ export function AdminDashboardPage({
           </div>
         )}
 
+        {/* Sub-navigation Tabs: Điều phối vs Nhật ký Chi tiết & LTM Telemetry */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#e5e7eb] pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('control')}
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'control'
+                ? 'bg-[#17181c] text-white'
+                : 'bg-white text-[#4a4f59] border border-[#e5e7eb] hover:bg-[#f6f6f6]'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            Điều phối Phiên & RBAC
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('logs')}
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'logs'
+                ? 'bg-[#17181c] text-white'
+                : 'bg-white text-[#4a4f59] border border-[#e5e7eb] hover:bg-[#f6f6f6]'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            Nhật ký Chi tiết & LTM Telemetry
+          </button>
+        </div>
+
         {/* KPI Cards */}
         {loading ? (
           <div className="bg-white rounded-2xl border border-[#e5e7eb] p-8 text-center text-sm text-[#4a4f59]">
             Đang tải số liệu hệ thống...
           </div>
+        ) : activeTab === 'logs' ? (
+          <AdminAuditLogsPanel rooms={rooms} />
         ) : (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">

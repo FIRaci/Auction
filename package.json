@@ -13,7 +13,12 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
     "seed": "npm --prefix backend run seed",
-    "test:e2e": "node scripts/test-e2e.js"
+    "net:build": "node scripts/build-c.js",
+    "cli": "node scripts/console-cli.js",
+    "cli:admin": "node scripts/console-cli.js --admin",
+    "sim": "node scripts/sim-bidders.js",
+    "test:e2e": "node scripts/test-e2e.js",
+    "test:ltm": "node scripts/test-ltm.js"
   }
 }
 

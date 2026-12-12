@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Activity, Layers, Plus, Users } from 'lucide-react';
+import { Activity, Layers, Plus, TrendingUp, Users } from 'lucide-react';
 import { formatVND } from '../../config/api';
 import { ProductImageViewer } from '../common/product-image-viewer';
 import { HoverLayersQueueIcon } from '../icons/itshover-animated-icons';
+import { ItemPriceTimelineModal } from './item-price-timeline-modal';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -23,6 +24,7 @@ const ITEM_STATUS_LABEL = {
   WAITING: { text: 'Chờ lượt', cls: 'bg-[#e8f3fe] text-[#004680]' },
   SOLD: { text: 'Đã bán', cls: 'bg-[#17181c] text-white' },
   UNSOLD: { text: 'Chưa bán', cls: 'bg-[#f6f6f6] text-[#666b75]' },
+  CANCELLED: { text: 'Đã rút', cls: 'bg-[#fef2f2] text-[#b91c1c]' },
 };
 
 export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
@@ -37,6 +39,7 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
   onOpenSellModal,
 }) {
   const [activeTab, setActiveTab] = useState('stream');
+  const [timelineItemId, setTimelineItemId] = useState(null);
 
   const tabs = [
     { id: 'stream', label: 'Diễn biến', icon: Activity, count: bids.length },
@@ -86,6 +89,21 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
         <div className="flex-1 overflow-y-auto p-4 max-h-[540px] space-y-3">
           {activeTab === 'stream' && (
             <>
+              {activeItemId && (
+                <div className="flex items-center justify-between pb-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#666b75]">
+                    Bước nhảy giá lô đang đấu
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTimelineItemId(activeItemId)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#004680] hover:underline"
+                  >
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    Biên bản chi tiết
+                  </button>
+                </div>
+              )}
               {bids.length === 0 && eventLogs.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#666b75]">
                   Chưa có lượt trả giá hoặc sự kiện nào trong lô hàng này.
@@ -95,6 +113,8 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                   {bids.map((bid, idx) => {
                     const isTop = idx === 0;
                     const bidderName = bid.bidder?.fullName || bid.bidderName || 'Thành viên';
+                    const prevBid = bids[idx + 1];
+                    const stepDelta = prevBid ? Number(bid.amount) - Number(prevBid.amount) : null;
                     return (
                       <motion.div
                         key={bid.id || `${bid.createdAt}-${idx}`}
@@ -117,8 +137,9 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-[#666b75] mt-0.5">
+                          <p className="text-xs text-[#666b75] mt-0.5 font-mono">
                             {formatTime(bid.createdAt)}
+                            {stepDelta && stepDelta > 0 ? ` · +${formatVND(stepDelta)}` : ''}
                           </p>
                         </div>
                         <span className="font-mono text-sm font-bold text-[#17181c] shrink-0 tabular-nums">
@@ -179,9 +200,11 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                   const statusMeta = ITEM_STATUS_LABEL[item.status] || ITEM_STATUS_LABEL.WAITING;
                   const isActive = item.id === activeItemId;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={item.id}
-                      className={`rounded-xl p-3 border flex items-center gap-3 ${
+                      onClick={() => setTimelineItemId(item.id)}
+                      className={`w-full text-left rounded-xl p-3 border flex items-center gap-3 transition-colors hover:border-[#9ec5f8] ${
                         isActive
                           ? 'bg-[#f8fbff] border-[#9ec5f8]'
                           : 'bg-white border-[#eceef2]'
@@ -209,11 +232,11 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                         </p>
                         <p className="text-xs font-mono text-[#4a4f59]">
                           {item.status === 'SOLD' && item.soldPrice
-                            ? `Chốt: ${formatVND(item.soldPrice)}`
+                            ? `Chốt: ${formatVND(item.soldPrice)}${item.winner?.fullName ? ` · ${item.winner.fullName}` : ''}`
                             : formatVND(item.currentPrice || item.startingPrice)}
                         </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}
@@ -273,6 +296,7 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
           )}
         </div>
       </div>
+      <ItemPriceTimelineModal itemId={timelineItemId} onClose={() => setTimelineItemId(null)} />
     </div>
   );
 });

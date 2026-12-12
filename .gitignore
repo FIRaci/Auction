@@ -1,10 +1,10 @@
-# Dependencies
+# Dependencies & Build outputs
 node_modules/
 */node_modules/
-
-# Build outputs
 dist/
 */dist/
+network-core/bin/
+*.exe
 
 # Environment variables
 .env

@@ -1,5 +1,7 @@
 # RoyalAuction (Sàn Đấu Giá Trực Tuyến Thời Gian Thực)
 
+> **Dành cho người mới / Demo nhanh trên Windows:** Xem hướng dẫn từng bước tại **[HUONG_DAN_SU_DUNG.md](./HUONG_DAN_SU_DUNG.md)** hoặc click đúp file **[run.bat](./run.bat)** (`[1]` Cài đặt lần đầu → `[2]` Mở Web → `[3]` Mở Console LTM → `[4]` Chạy Test).
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/FIRaci/Auction)
 
 Hệ thống sàn đấu giá trực tuyến thời gian thực cao cấp, kiến trúc trải nghiệm ánh sáng tương tác lấy cảm hứng từ **serko.ai**, chuyển động tinh xảo từ **prompt-motion.com** / **itshover.com** / **ui.live**, và quy chế đấu giá trực tiếp chuyên nghiệp theo **Luật Đấu giá tài sản 01/2016/QH14**.
@@ -92,7 +94,44 @@ Truy cập ứng dụng tại `http://localhost:5173`.
 
 ---
 
+## Kiến trúc Lập trình Mạng (LTM IT4062) & Console CLI
+
+Hệ thống kết hợp giữa Web Realtime và lõi **Lập trình Mạng (Cross-platform C + Node.js Low-Level Engine)**:
+
+- **TCP Binary Stream Gateway (`:5001`) & C Multiplexing Gateway (`:5003`)**:
+  - Giao thức nhị phân đóng khung: `Magic(2B 'RA') | Opcode(1B) | PayloadLen(2B network-order) | Payload(UTF-8 JSON)`.
+  - Đọc ghi tin cậy chống phân mảnh dòng byte (`recvBuffer` framing), **Advanced I/O Scatter/Gather (`writev()` / `WSASend()`)** gửi header + payload trong 1 syscall, bật `TCP_NODELAY`, socket non-blocking (`FIONBIO` / `O_NONBLOCK`), Finite State Machine chuẩn chiều phản hồi (`STATE_CONNECTED -> STATE_AUTHENTICATED -> STATE_IN_ROOM`), và **HW5 Auth Lockout** khóa tạm 60s sau 3 lần sai mật khẩu.
+  - Cụm C (`network-core/c/auction_tcp_gateway.c`) triển khai `poll()` / `WSAPoll()` đầy đủ cả `POLLIN` + `POLLOUT` non-blocking out-buffer, Worker Thread Pool (`pthread` / Win32 Threads) và `fork()` + `SIGCHLD` reaper + `pipe()` + `flock()`/`LockFileEx`.
+- **UDP Telemetry & Stop-and-Wait ARQ (`:5002`)**: Phát ticker sự kiện đấu giá theo số thứ tự `seq` với hàng đợi Stop-and-Wait tuần tự per-subscriber, chờ `ACK:<seq>` và tự động phát lại khi timeout. Monitor C (`udp_arq_monitor.c`) hỗ trợ **Signal-driven I/O (`SIGIO` + `F_SETOWN` + `O_ASYNC`)** trên POSIX (fallback `select()` trên Windows).
+- **Multi-process `fork()`, `worker_threads` & Concurrency Safety (Node)**: Tiến trình `auditForkWorker` ghi log xoay vòng bất đồng bộ qua IPC (`backend/logs/auction-audit.log`), `hashTelemetryWorker` tính HMAC-SHA256 & đo độ trễ p95 ngoài Event Loop, và per-room async mutex chống race condition khi nhiều bidder đặt giá/chốt giá đồng thời.
+
+### Lệnh biên dịch C & sử dụng Console CLI
+```bash
+# 1. Biên dịch cụm C (tự chọn mingw32-make trên Windows / make trên Linux)
+npm run net:build
+
+# 2. Chạy Console Client C (dùng select() + getaddrinfo() + framing nhị phân)
+./network-core/bin/auction_cli_client 127.0.0.1 5001
+
+# Hoặc kết nối qua C Poll/Thread/Fork Gateway (:5003)
+./network-core/bin/auction_tcp_gateway 5003 127.0.0.1 5001
+./network-core/bin/auction_cli_client 127.0.0.1 5003
+
+# 3. Chạy Console Client tương tác bằng Node (Bidder hoặc Admin Monitor)
+npm run cli
+npm run cli:admin
+
+# 4. Chạy UDP Stop-and-Wait ARQ Telemetry Monitor bằng C
+./network-core/bin/udp_arq_monitor 127.0.0.1 5002
+
+# 5. Chạy kiểm thử LTM & Detailed Audit Logs
+npm run test:ltm
+```
+
+---
+
 ## Tài khoản mặc định (Default Accounts)
-- **Admin**: `admin@royalauction.vn` / `Admin@123456`
+- **Admin nhanh**: `admin` / `admin123`
+- **Admin đầy đủ**: `admin@royalauction.vn` / `Admin@123456`
 - **Member 1**: `bidder1@royalauction.vn` / `Member@123456`
 - **Member 2**: `bidder2@royalauction.vn` / `Member@123456`

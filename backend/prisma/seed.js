@@ -33,6 +33,7 @@ async function main() {
   });
 
   const adminPasswordHash = await bcrypt.hash('Admin@123456', 10);
+  const quickAdminPasswordHash = await bcrypt.hash('admin123', 10);
   const memberPasswordHash = await bcrypt.hash('Member@123456', 10);
 
   const admin = await prisma.user.create({
@@ -41,6 +42,17 @@ async function main() {
       fullName: 'Nguyễn Minh Hoàng (Chủ Tọa Hội Đồng)',
       passwordHash: adminPasswordHash,
       phone: '0901234567',
+      role: 'ADMIN',
+      balance: 50000000000,
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      email: 'admin',
+      fullName: 'Quản trị viên (Quick Admin)',
+      passwordHash: quickAdminPasswordHash,
+      phone: '0900000000',
       role: 'ADMIN',
       balance: 50000000000,
     },
@@ -77,6 +89,26 @@ async function main() {
       role: 'MEMBER',
       balance: 30000000000,
     },
+  });
+
+  const collectorProfiles = [
+    { email: 'collector1@royalauction.vn', fullName: 'Phạm Hoàng Nam (Nhà Sưu Tầm)', phone: '0904111001' },
+    { email: 'collector2@royalauction.vn', fullName: 'Vũ Thảo Linh (Bảo Tàng Tư Nhân)', phone: '0904111002' },
+    { email: 'collector3@royalauction.vn', fullName: 'Đặng Quốc Bảo (Nhà Đầu Tư Nghệ Thuật)', phone: '0904111003' },
+    { email: 'collector4@royalauction.vn', fullName: 'Trương Gia Hân (Horology Collector)', phone: '0904111004' },
+    { email: 'collector5@royalauction.vn', fullName: 'Bùi Đức Anh (Hội Viên VIP)', phone: '0904111005' },
+    { email: 'collector6@royalauction.vn', fullName: 'Ngô Minh Thư (Giám Tuyển Cổ Vật)', phone: '0904111006' },
+    { email: 'collector7@royalauction.vn', fullName: 'Lý Hải Đăng (Geneva Watch Club)', phone: '0904111007' },
+    { email: 'collector8@royalauction.vn', fullName: 'Đỗ Ngọc Diệp (Asian Art Buyer)', phone: '0904111008' },
+  ];
+
+  await prisma.user.createMany({
+    data: collectorProfiles.map((c) => ({
+      ...c,
+      passwordHash: memberPasswordHash,
+      role: 'MEMBER',
+      balance: 40000000000,
+    })),
   });
 
   console.log('✓ Đã tạo tài khoản Admin và 3 Members');

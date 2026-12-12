@@ -37,6 +37,8 @@ Hệ thống sàn đấu giá trực tuyến thời gian thực chuẩn mực, p
 | 4 | [Admin Control Center](./phase-04-admin-control-center.md) | Completed |
 | 5 | [Terms Rights & Obligations](./phase-05-terms-rights-obligations.md) | Completed |
 | 6 | [Docker & End-to-End Validation](./phase-06-docker-end-to-end-validation.md) | Completed |
+| 7 | [LTM Network Engine, Console CLI & Full Audit Logging](./phase-07-ltm-console-and-detailed-audit-logs.md) | Completed |
+| 8 | [Real-Time Timer Sync, Price Timeline & TCP Bot Swarm](./phase-08-realtime-price-history-and-bot-swarm.md) | Completed |
 
 ## Core Business Requirements Check
 - [x] Mỗi người tạo phòng đấu giá

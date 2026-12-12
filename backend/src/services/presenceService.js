@@ -40,9 +40,10 @@ class PresenceService {
     } catch (err) {
       console.error('[PresenceService.joinRoom error]:', err.message);
       return {
-        success: true,
+        success: false,
+        error: err.message,
         switchedFrom: null,
-        currentRoomId: roomId,
+        currentRoomId: null,
       };
     }
   }

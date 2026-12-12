@@ -6,6 +6,12 @@ import { HoverShieldCheckIcon } from '../icons/itshover-animated-icons';
 
 const DEMO_ACCOUNTS = [
   {
+    label: 'Admin Nhanh (admin / admin123)',
+    email: 'admin',
+    password: 'admin123',
+    role: 'ADMIN',
+  },
+  {
     label: 'Chủ tọa Hội đồng (Admin)',
     email: 'admin@royalauction.vn',
     password: 'Admin@123456',
@@ -20,12 +26,6 @@ const DEMO_ACCOUNTS = [
   {
     label: 'Lê Hoàng Yến (Bidder 2)',
     email: 'bidder2@royalauction.vn',
-    password: 'Member@123456',
-    role: 'MEMBER',
-  },
-  {
-    label: 'Nguyễn Đăng Khoa (Bidder 3)',
-    email: 'bidder3@royalauction.vn',
     password: 'Member@123456',
     role: 'MEMBER',
   },
@@ -195,16 +195,16 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
 
                 <div>
                   <label className="block text-xs font-medium text-[#4a4f59] mb-1.5">
-                    Email tài khoản
+                    {mode === 'login' ? 'Tài khoản hoặc Email' : 'Email tài khoản'}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#808590] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="email"
+                      type={mode === 'login' ? 'text' : 'email'}
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@royalauction.vn"
+                      placeholder={mode === 'login' ? 'admin hoặc name@royalauction.vn' : 'name@royalauction.vn'}
                       className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#d6d9e0] text-base text-[#17181c] focus:outline-none focus:border-[#17181c]"
                     />
                   </div>
