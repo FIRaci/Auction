@@ -141,7 +141,7 @@ async function main() {
       description:
         'Phiên chuyên đề dành cho giới sưu tầm siêu xe thể thao và ấn phẩm công nghiệp giới hạn toàn cầu có đánh số thứ tự.',
       code: 'SERKO-AUTO-03',
-      status: 'UPCOMING',
+      status: 'LIVE',
       createdById: admin.id,
     },
   });

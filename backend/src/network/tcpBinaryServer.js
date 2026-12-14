@@ -8,7 +8,7 @@ const net = require('net');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/prisma');
-const { JWT_SECRET } = require('../middlewares/auth');
+const JWT_SECRET = process.env.JWT_SECRET || 'royal_auction_super_secret_jwt_key_2026';
 const PresenceService = require('../services/presenceService');
 const auctionEngine = require('../services/auctionEngine');
 const auditLogService = require('../services/auditLogService');
@@ -144,10 +144,6 @@ class TcpBinaryServer {
       this.clients.delete(connId);
       if (session.user && session.roomId) {
         await PresenceService.leaveRoom(session.user.id, session.roomId);
-        if (auctionEngine.io) {
-          const members = await PresenceService.getRoomMembers(session.roomId);
-          auctionEngine.io.to(`room_${session.roomId}`).emit('room_members_updated', members);
-        }
       }
       auditLogService.logEvent({
         eventType: 'TCP_CLIENT_DISCONNECTED',
@@ -293,10 +289,6 @@ class TcpBinaryServer {
       if (session.user && session.roomId) {
         const oldRoomId = session.roomId;
         await PresenceService.leaveRoom(session.user.id, oldRoomId);
-        if (auctionEngine.io) {
-          const members = await PresenceService.getRoomMembers(oldRoomId);
-          auctionEngine.io.to(`room_${oldRoomId}`).emit('room_members_updated', members);
-        }
       }
       session.roomId = null;
       session.adminStream = false;
@@ -450,10 +442,6 @@ class TcpBinaryServer {
       if (session.user && session.roomId) {
         const oldRoomId = session.roomId;
         await PresenceService.leaveRoom(session.user.id, oldRoomId);
-        if (auctionEngine.io) {
-          const members = await PresenceService.getRoomMembers(oldRoomId);
-          auctionEngine.io.to(`room_${oldRoomId}`).emit('room_members_updated', members);
-        }
       }
       session.roomId = null;
       session.adminStream = false;
@@ -466,7 +454,7 @@ class TcpBinaryServer {
           fullName: fullName.slice(0, 120),
           phone,
           role: 'MEMBER',
-          balance: 100000000,
+          balance: 0,
         },
       });
 
@@ -513,10 +501,6 @@ class TcpBinaryServer {
       const prevRoom = session.roomId;
       if (prevRoom) {
         await PresenceService.leaveRoom(prevUser.id, prevRoom);
-        if (auctionEngine.io) {
-          const members = await PresenceService.getRoomMembers(prevRoom);
-          auctionEngine.io.to(`room_${prevRoom}`).emit('room_members_updated', members);
-        }
       }
       session.user = null;
       session.roomId = null;
@@ -670,10 +654,6 @@ class TcpBinaryServer {
       const initData = await auctionEngine.initRoom(room.id);
       const members = await PresenceService.getRoomMembers(room.id);
 
-      if (auctionEngine.io) {
-        auctionEngine.io.emit('room_status_changed', { roomId: room.id, status: 'LIVE' });
-      }
-
       await auditLogService.logEvent({
         eventType: 'ROOM_STARTED',
         transport: 'TCP_BINARY',
@@ -701,6 +681,69 @@ class TcpBinaryServer {
         reqOpcode: opcode,
         message: `Đã mở phiên LIVE cho phòng #${room.id} [${room.code}]`,
         data: { room: initData?.room, state: safeState, members },
+      });
+      return;
+    }
+
+    if (opcode === OPCODES.TOPUP) {
+      const cardNumber = typeof payload.cardNumber === 'string' ? payload.cardNumber.replace(/\s+/g, '') : '';
+      const phone = typeof payload.phone === 'string' ? payload.phone.trim() : '';
+      const pin = typeof payload.pin === 'string' ? payload.pin.trim() : '';
+      const amount = Number(payload.amount);
+
+      if (!cardNumber || cardNumber.length < 8) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Số thẻ ngân hàng không hợp lệ (tối thiểu 8 ký tự)',
+        });
+        return;
+      }
+      if (!phone || phone.length < 6) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Số điện thoại không hợp lệ',
+        });
+        return;
+      }
+      if (!/^\d{6}$/.test(pin)) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Mã PIN phải gồm đúng 6 chữ số',
+        });
+        return;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000000) {
+        this.sendFrame(session, OPCODES.RESPONSE_ERR, {
+          reqOpcode: opcode,
+          message: 'Số tiền nạp phải lớn hơn 0 VNĐ',
+        });
+        return;
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id: session.user.id },
+        data: { balance: { increment: amount } },
+        select: { id: true, email: true, fullName: true, role: true, balance: true },
+      });
+      session.user.balance = updatedUser.balance;
+
+      const maskedCard = `****${cardNumber.slice(-4)}`;
+      await auditLogService.logEvent({
+        eventType: 'WALLET_TOPUP',
+        severity: 'INFO',
+        transport: 'TCP_BINARY',
+        actor: session.user,
+        sourceAddr: session.remoteAddr,
+        workerInfo: workerTag,
+        latencyMs: elapsedMs(),
+        message: `${updatedUser.fullName} đã nạp ${amount.toLocaleString('vi-VN')} VNĐ từ thẻ ${maskedCard}`,
+        details: { card: maskedCard, phone, addedAmount: amount, newBalance: updatedUser.balance },
+      });
+
+      this.sendFrame(session, OPCODES.RESPONSE_OK, {
+        reqOpcode: opcode,
+        message: `Nạp tiền thành công +${amount.toLocaleString('vi-VN')} VNĐ! Số dư hiện tại: ${updatedUser.balance.toLocaleString('vi-VN')} VNĐ`,
+        data: { balance: updatedUser.balance, addedAmount: amount },
       });
       return;
     }
@@ -753,9 +796,6 @@ class TcpBinaryServer {
 
       const initData = await auctionEngine.initRoom(roomId);
       const members = await PresenceService.getRoomMembers(roomId);
-      if (auctionEngine.io) {
-        auctionEngine.io.to(`room_${roomId}`).emit('room_members_updated', members);
-      }
 
       await auditLogService.logEvent({
         eventType: presence.switchedFrom ? 'TCP_ROOM_SWITCHED' : 'TCP_ROOM_JOINED',
@@ -795,10 +835,6 @@ class TcpBinaryServer {
     if (opcode === OPCODES.LEAVE_ROOM) {
       const prevRoom = session.roomId;
       await PresenceService.leaveRoom(session.user.id, prevRoom);
-      if (prevRoom && auctionEngine.io) {
-        const members = await PresenceService.getRoomMembers(prevRoom);
-        auctionEngine.io.to(`room_${prevRoom}`).emit('room_members_updated', members);
-      }
       session.roomId = null;
       session.state = STATES.AUTHENTICATED;
       this.sendFrame(session, OPCODES.RESPONSE_OK, {
@@ -978,10 +1014,6 @@ class TcpBinaryServer {
         newItem = await auctionEngine.activateItem(roomId, newItem.id);
       }
 
-      if (auctionEngine.io) {
-        auctionEngine.io.to(`room_${roomId}`).emit('item_added_to_queue', { item: newItem, queueOrder: newItem.queueOrder });
-      }
-
       await auditLogService.logEvent({
         eventType: 'ITEM_REGISTERED',
         transport: 'TCP_BINARY',
@@ -1052,9 +1084,6 @@ class TcpBinaryServer {
       }
       if (action === 'DEMO_MODE') {
         const val = auctionEngine.setDemoMode(Boolean(payload.enabled));
-        if (auctionEngine.io) {
-          auctionEngine.io.emit('system_setting_changed', { setting: 'DEMO_FAST_FORWARD', value: val });
-        }
         await auditLogService.logEvent({
           eventType: 'DEMO_MODE_CHANGED',
           severity: 'WARN',

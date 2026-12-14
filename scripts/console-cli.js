@@ -59,10 +59,14 @@ const rl = readline.createInterface({
 const originalWriteToOutput = rl._writeToOutput.bind(rl);
 rl._writeToOutput = function writeMasked(str) {
   if (maskInput) {
-    if (str === '\r\n' || str === '\n' || str === '\r') {
+    if (str === rl.getPrompt()) {
+      originalWriteToOutput(str);
+    } else if (str === '\r\n' || str === '\n' || str === '\r') {
       originalWriteToOutput('\n');
-    } else if (str.length > 0 && !str.startsWith('\x1b')) {
-      originalWriteToOutput('*');
+    } else if (str.startsWith('\x1b') || str.startsWith('\b')) {
+      originalWriteToOutput(str);
+    } else if (str.length > 0) {
+      originalWriteToOutput('*'.repeat(str.length));
     }
     return;
   }
@@ -87,9 +91,11 @@ function updatePrompt() {
 
 function askQuestion(question, { hidden = false } = {}) {
   return new Promise((resolve) => {
-    maskInput = hidden;
+    maskInput = false;
     pendingPromptMode = { resolve };
-    process.stdout.write(question);
+    rl.setPrompt(question);
+    rl.prompt();
+    maskInput = hidden;
   });
 }
 
@@ -198,21 +204,22 @@ function printRoomDetail(data) {
     }
 
     if (active.bids && active.bids.length > 0) {
-      console.log(`  Lich su bid gan nhat (${Math.min(5, active.bids.length)}/${active.bids.length}):`);
+      console.log(`  Lich su dat gia gan nhat (${Math.min(5, active.bids.length)}/${active.bids.length}):`);
       active.bids.slice(0, 5).forEach((b, idx) => {
-        console.log(`    ${idx + 1}. ${b.bidder?.fullName || 'Bidder'}: ${formatMoney(b.amount)} (${formatReadableTime(b.createdAt)})`);
+        console.log(`    ${idx + 1}. ${b.bidder?.fullName || 'Nguoi choi'}: ${formatMoney(b.amount)} (${formatReadableTime(b.createdAt)})`);
       });
     }
+    console.log('  [Goi y] Go "bid <so_tien>" de tra gia, hoac "buynow" de mua ngay!');
   } else {
-    console.log('  Dang dau   : Chua co vat pham nao dang BIDDING');
+    console.log('  Dang dau   : Chua co vat pham nao dang dau gia (phong chua mo phien)');
   }
 
   if (waiting.length > 0) {
-    console.log(`  Hang doi FIFO (${waiting.length} lo cho):`);
+    console.log(`  Hang doi dau gia (${waiting.length} vat pham cho):`);
     waiting.slice(0, 8).forEach((w) => {
-      console.log(`    - Lot #${w.queueOrder}: ${w.title} (KĐ: ${formatMoney(w.startingPrice)}${w.buyNowPrice ? ` | Chot: ${formatMoney(w.buyNowPrice)}` : ''})`);
+      console.log(`    - Vat pham #${w.queueOrder}: ${w.title} (Gia khoi diem: ${formatMoney(w.startingPrice)}${w.buyNowPrice ? ` | Gia mua ngay: ${formatMoney(w.buyNowPrice)}` : ''})`);
     });
-    if (waiting.length > 8) console.log(`    ... va ${waiting.length - 8} lo khac.`);
+    if (waiting.length > 8) console.log(`    ... va ${waiting.length - 8} vat pham khac.`);
   }
 }
 
@@ -476,6 +483,7 @@ function printHelp() {
   console.log('  login <email>                      Dang nhap (nhap mat khau an)');
   console.log('  logout                             Dang xuat phien hien tai');
   console.log('  whoami / balance                   Xem ho so, so du vi & vat pham da thang');
+  console.log('  topup                              Nap tien vao vi (the ngan hang + SDT + PIN 6 so)');
   console.log('  rooms                              Xem danh sach phong dau gia');
   console.log('  createroom <ten>|[ma]|[mo ta]      Tao phong dau gia moi');
   console.log('  startroom [RoomID|MaPhong]         Mo phien LIVE (chu phong / ADMIN)');
@@ -506,6 +514,7 @@ rl.on('line', async (line) => {
     const { resolve } = pendingPromptMode;
     pendingPromptMode = null;
     maskInput = false;
+    updatePrompt();
     resolve(line);
     return;
   }
@@ -571,6 +580,21 @@ rl.on('line', async (line) => {
     sendCmd(OPCODES.AUTH_LOGOUT, {});
   } else if (cmd === 'whoami' || cmd === 'balance' || cmd === 'profile') {
     sendCmd(OPCODES.USER_PROFILE, {});
+  } else if (cmd === 'topup') {
+    if (!currentUser) {
+      console.log('[LOI] Ban can dang nhap truoc khi nap tien (go: login <email> hoac register).');
+    } else {
+      const cardNumber = (await askQuestion('So the ngan hang (>= 8 so): ')).trim();
+      const phone = (await askQuestion('So dien thoai: ')).trim();
+      const pin = (await askQuestion('Ma PIN (6 chu so): ', { hidden: true })).trim();
+      const amtRaw = (await askQuestion('So tien muon nap (VND, vd: 500000000): ')).trim();
+      const amount = parseMoneyInput(amtRaw);
+      if (!cardNumber || !phone || !/^\d{6}$/.test(pin) || !Number.isFinite(amount) || amount <= 0) {
+        console.log('[LOI] Thong tin nap tien khong hop le (PIN phai du 6 chu so, so tien > 0).');
+      } else {
+        sendCmd(OPCODES.TOPUP, { cardNumber, phone, pin, amount });
+      }
+    }
   } else if (cmd === 'rooms') {
     sendCmd(OPCODES.LIST_ROOMS, {});
   } else if (cmd === 'createroom') {

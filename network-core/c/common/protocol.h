@@ -84,6 +84,7 @@
 #define OP_USER_PROFILE   0x0D
 #define OP_CREATE_ROOM    0x0E
 #define OP_START_ROOM     0x0F
+#define OP_TOPUP          0x10
 
 #define OP_RESPONSE_OK    0x81
 #define OP_RESPONSE_ERR   0x82

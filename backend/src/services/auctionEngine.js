@@ -3,7 +3,6 @@ const auditLogService = require('./auditLogService');
 
 class AuctionEngine {
   constructor() {
-    this.io = null;
     this.tcpServer = null;
     this.udpServer = null;
     // Map: roomId -> RoomState
@@ -21,19 +20,12 @@ class AuctionEngine {
     };
   }
 
-  setIO(io) {
-    this.io = io;
-  }
-
   setNetworkTransports(tcpServer, udpServer) {
     this.tcpServer = tcpServer;
     this.udpServer = udpServer;
   }
 
   emitRoomEvent(roomId, eventName, payload, summaryMessage) {
-    if (this.io) {
-      this.io.to(`room_${roomId}`).emit(eventName, payload);
-    }
     if (this.tcpServer) {
       this.tcpServer.broadcastRoomEvent(roomId, eventName, payload, summaryMessage);
     }
