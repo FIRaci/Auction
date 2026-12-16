@@ -63,11 +63,11 @@ export function SerkoScrollNavbar({
         </button>
 
         {/* Center: Pill Navigation */}
-        <nav className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/75 backdrop-blur-md border border-[#e9e9ec] shadow-sm">
+        <nav className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/75 backdrop-blur-md border border-[#e9e9ec] shadow-sm shrink-0 whitespace-nowrap">
           <button
             type="button"
             onClick={() => navigateTo('home')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               currentPage === 'home'
                 ? 'bg-[#17181c] text-white shadow-sm'
                 : 'text-[#4b4f57] hover:text-[#17181c] hover:bg-[#f6f6f6]'
@@ -79,7 +79,7 @@ export function SerkoScrollNavbar({
           <button
             type="button"
             onClick={() => navigateTo('terms')}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               currentPage === 'terms'
                 ? 'bg-[#17181c] text-white shadow-sm'
                 : 'text-[#4b4f57] hover:text-[#17181c] hover:bg-[#f6f6f6]'
@@ -92,13 +92,13 @@ export function SerkoScrollNavbar({
             <button
               type="button"
               onClick={() => navigateTo('admin')}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${
                 currentPage === 'admin'
                   ? 'bg-[#0078d4] text-white shadow-sm'
                   : 'text-[#0078d4] hover:bg-[#e8f3fe]'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>Điều Hành Admin</span>
             </button>
           )}
@@ -123,19 +123,21 @@ export function SerkoScrollNavbar({
               <button
                 type="button"
                 onClick={onOpenCreateRoomModal}
-                className="hidden lg:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-[#e9e9ec] text-[#17181c] text-xs font-semibold transition-colors cursor-pointer"
+                title="Tạo phòng đấu giá mới"
+                aria-label="Tạo phòng đấu giá mới"
+                className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/85 hover:bg-white border border-[#e9e9ec] text-[#17181c] shadow-xs transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tạo Phòng</span>
+                <Plus className="w-4 h-4" />
               </button>
 
               <button
                 type="button"
                 onClick={onOpenSellModal}
-                className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-[#e9e9ec] text-[#17181c] text-xs font-semibold transition-colors cursor-pointer"
+                title="Đăng bán vật phẩm"
+                aria-label="Đăng bán vật phẩm"
+                className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/85 hover:bg-white border border-[#e9e9ec] text-[#1b98f2] shadow-xs transition-colors cursor-pointer"
               >
-                <Store className="w-3.5 h-3.5 text-[#1b98f2]" />
-                <span>Đăng Bán</span>
+                <Store className="w-4 h-4" />
               </button>
 
               <div className="flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full bg-white border border-[#e9e9ec] shadow-sm">
