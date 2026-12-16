@@ -1,87 +1,84 @@
-# TÀI LIỆU ÔN TẬP & BÁO CÁO PHẦN MẠNG (IT4062 - LẬP TRÌNH MẠNG)
+# HỌC THUỘC PHẦN MẠNG TRONG 10 PHÚT (PHIÊN BẢN SIÊU DỄ HIỂU)
 
-> Tài liệu này chỉ tập trung **100% vào phần Kết nối & Xử lý Mạng** để bạn lên báo cáo ngày mai gọn, chắc và trả lời được mọi câu hỏi của giảng viên.
-
----
-
-## 1. Bức tranh kiến trúc mạng (Nói trong 30 giây đầu)
-
-Hệ thống dùng **3 kênh mạng song song**:
-1. **TCP Binary Server (`:5001`)** — Giao thức nhị phân tự định nghĩa `RA-BINARY-V1` (Header 5 byte + JSON Payload) phục vụ đấu giá tin cậy, độ trễ thấp (`TCP_NODELAY`).
-2. **C Multiplexing Gateway (`:5003` → `:5001`)** — Viết bằng **C thuần** (`network-core/c/auction_tcp_gateway.c`) để trình diễn đầy đủ kỹ thuật môn học: `poll()`/`WSAPoll()` (`POLLIN` + `POLLOUT`), non-blocking `connect()`, `pthread`/Win32 Thread Pool, `fork()` + `pipe()` + `SIGCHLD` + `flock()`.
-3. **UDP ARQ Telemetry (`:5002`)** — Phát sự kiện đấu giá dạng Datagram, đảm bảo tin cậy bằng **Stop-and-Wait ARQ** (`seq` / `ACK:<seq>`), client C (`udp_arq_monitor.c`) dùng **Signal-driven I/O (`SIGIO` + `sigsuspend`)** trên Linux và `select()` trên Windows.
+Quên hết mấy chữ tiếng Anh khó hiểu đi. Dưới đây là **toàn bộ những gì bạn cần biết và nói với cô**, giải thích bằng chuyện đời thường.
 
 ---
 
-## 2. Những kỹ thuật Mạng BẮT BUỘC phải thuộc (Học theo bảng này)
+## PHẦN 1: HỆ THỐNG CỦA MÌNH LÀM CÁI GÌ? (Nói 2 câu là xong)
 
-### A. Xử lý dòng byte TCP (Framing) — *Hay bị hỏi nhất*
-- **Vấn đề:** TCP là **dòng byte liên tục (byte-stream)**, không có ranh giới gói tin. Gửi 1 gói có thể bị tách thành 2 lần `recv()` (**phân mảnh**); gửi 2 gói liên tiếp có thể bị gộp thành 1 lần `recv()` (**dính gói**).
-- **Cách giải quyết trong dự án:**
-  1. **Header cố định 5 byte:** `Magic(2B: 'R''A') | Opcode(1B) | PayloadLen(2B Big-Endian)`.
-  2. **Bên gửi:** Dùng `send_all()` / `writev()` (`net_io.c`) lặp cho tới khi gửi đủ byte; đổi độ dài sang Network Byte Order bằng `htons()`.
-  3. **Bên nhận:** Mỗi kết nối có 1 bộ đệm tích lũy (`recv_buf` ở C, `session.recvBuf` ở Node). Chỉ bóc đúng 1 frame khi `buf_len >= 5 + PayloadLen`, phần dư giữ lại cho lần `recv()` sau.
-- **File chỉ cho cô:** `network-core/c/common/net_io.c` (`ra_try_extract_frame`) & `backend/src/network/tcpBinaryServer.js` (`drainFrames`).
+- **Server (`npm run server`)**: Là **ông chủ sàn đấu giá**, mở cửa chờ người vào đặt giá.
+- **Client (`npm run client`)**: Là **người mua**, gõ lệnh để xem phòng, nạp tiền, đặt giá.
+- **Cổng C (`auction_tcp_gateway.exe`)**: Là **anh bảo vệ viết bằng ngôn ngữ C** đứng ở cửa, nhận tin từ người mua rồi chuyển vào cho ông chủ, đồng thời ghi sổ nhật ký.
 
-### B. I/O Multiplexing (`poll()` & `select()`)
-- **Tại sao dùng:** Để **1 luồng duy nhất** theo dõi nhiều socket cùng lúc mà không cần tạo 1 thread cho mỗi client.
+> **Tại sao có tận 3 cổng `5001`, `5002`, `5003`?**
+> - **Cổng `5001` (TCP):** Cửa chính để đăng nhập, đặt giá (cần **chắc chắn, không được mất tin**).
+> - **Cổng `5003` (TCP qua C):** Cửa phụ do anh bảo vệ **C** đứng gác để trình diễn các kỹ thuật C đã học trên lớp (`poll`, `thread`, `fork`).
+> - **Cổng `5002` (UDP):** Loa phát thanh thông báo giá mới cho ai thích nghe (**nhanh**, nhưng sợ rơi tin nên phải có cơ chế xác nhận đã nhận).
+
+---
+
+## PHẦN 2: 6 KỸ THUẬT MÔN HỌC (GIẢI THÍCH BẰNG ĐỜI THƯỜNG)
+
+### 1. Chống dính tin & cắt tin TCP (TCP Framing)
+- **Chuyện đời thường:** Bạn nhắn 2 tin Zalo *"Alo"* rồi *"Đặt 100k"*, nhưng mạng TCP gộp chung thành 1 cục *"AloĐặt 100k"* (**dính gói**), hoặc cắt đôi thành *"AloĐặt"* rồi *"100k"* (**phân mảnh**).
+- **Cách mình giải quyết:** Trước mỗi tin nhắn, mình dán thêm **1 cái nhãn 5 byte** ở đầu ghi rõ: *"Tin này của RoyalAuction ('RA'), loại lệnh gì, dài đúng bao nhiêu chữ"*.
+  - Bên nhận đọc cái nhãn thấy ghi *"dài 50 chữ"* → nó sẽ gom đúng 50 chữ mới xử lý, thiếu thì chờ đọc tiếp, thừa thì để dành cho tin sau.
+- **File code:** `net_io.c` (C) và `tcpBinaryServer.js` (Node).
+
+### 2. Multiplexing (`poll()` và `select()`) — *1 người trông 100 bàn*
+- **Chuyện đời thường:** Thay vì thuê 100 nhân viên đứng canh 100 bàn (tốn RAM, sập máy), chỉ cần **1 anh quản lý** đi lướt qua 100 bàn: bàn nào giơ tay (có dữ liệu) thì phục vụ bàn đó.
 - **Trong dự án:**
-  - `auction_tcp_gateway.c` dùng `poll()` / `WSAPoll()` theo dõi đồng thời `listen_fd`, `client_fd`, `upstream_fd` với cả `POLLIN` (có dữ liệu đọc) và `POLLOUT` (socket sẵn sàng ghi tiếp buffer đang tồn, không dùng `sleep()` làm nghẽn vòng lặp).
-  - `auction_cli_client.c` dùng `select()` ghép **bàn phím (`stdin`)** và **socket TCP**: đang gõ dở lệnh mà có người khác đặt giá, màn hình vẫn hiện thông báo mới ngay.
+  - Anh bảo vệ C (`auction_tcp_gateway.c`) dùng **`poll()`** để 1 mình canh cùng lúc hàng chục người mua.
+  - Chương trình gõ lệnh C (`auction_cli_client.c`) dùng **`select()`** để canh cùng lúc 2 thứ: **bàn phím của bạn** và **tin nhắn từ Server** (nên bạn đang gõ dở lệnh mà có người khác đặt giá, màn hình vẫn tự hiện giá mới).
 
-### C. Đa luồng (`pthread` / `worker_threads`) & Đa tiến trình (`fork()`)
-- **Đa luồng (Thread):**
-  - C Gateway: `start_worker_pool(2)` dùng `pthread_create` + `pthread_mutex_t` + `pthread_cond_t` (Windows dùng `_beginthreadex` + `CRITICAL_SECTION` + `CreateSemaphore`) để ghi log bất đồng bộ.
-  - Node.js: `hashTelemetryWorker.js` (`worker_threads`) tính chữ ký `HMAC-SHA256` và độ trễ `p95` ngoài Event Loop.
-- **Đa tiến trình (`fork()`):**
-  - C Gateway (POSIX): `fork()` + `pipe()` + `sigaction(SIGCHLD)` thu dọn tiến trình con tránh **Zombie Process** + `flock(LOCK_EX)` khóa file khi ghi log.
-  - Node.js: `auditForkWorker.js` (`child_process.fork()`) nhận log qua IPC và ghi ra `backend/logs/auction-audit.log` (tự xoay vòng mỗi 2MB).
+### 3. Đa luồng (`Thread`) & Đa tiến trình (`Fork`)
+- **Đa luồng (`pthread` / `worker_threads`):** Giống như trong **1 quán ăn** có nhiều nhân viên dùng chung 1 cái bếp.
+  - *Trong dự án:* Có luồng phụ chuyên đi tính toán chữ ký bảo mật (`HMAC-SHA256`) và đo độ trễ, để luồng chính rảnh tay nhận lệnh đặt giá.
+- **Đa tiến trình (`fork()`):** Giống như **mở thêm 1 chi nhánh riêng**, có bộ nhớ riêng, không đụng chạm ai.
+  - *Trong dự án:* Tách riêng 1 tiến trình con chỉ để **ghi file nhật ký (`logs/auction-audit.log`)** cho khỏi làm chậm hệ thống chính.
+  - **Tránh Zombie (Tiến trình ma):** Khi tiến trình con làm xong việc và tắt đi, tiến trình cha phải thu dọn xác nó bằng tín hiệu **`SIGCHLD`** + `waitpid()`, nếu không nó thành Zombie chiếm bộ nhớ.
 
-### D. Advanced I/O
-1. **Non-blocking Socket (`O_NONBLOCK` / `FIONBIO`):** `connect()`, `recv()`, `send()` trả về ngay (`EAGAIN`/`WSAEWOULDBLOCK`) không làm treo vòng `poll()`.
-2. **`TCP_NODELAY`:** Tắt thuật toán Nagle để đẩy gói đặt giá đi ngay lập tức, không bị trễ gom gói.
-3. **Scatter/Gather (`writev()` / `WSASend()`):** Hàm `send_ra_frame()` trong `net_io.c` gom `header (5B)` + `payload` gửi trong **1 syscall duy nhất**.
-4. **Signal-driven I/O (`SIGIO`):** `udp_arq_monitor.c` đăng ký `F_SETOWN` + `O_ASYNC` + `sigaction(SIGIO)` + `sigsuspend()` để kernel đánh thức khi có datagram UDP tới (không bị lost-wakeup).
+### 4. Non-blocking I/O & `TCP_NODELAY` — *Không đứng chờ chết*
+- **Non-blocking:** Bình thường gọi hàm đọc/gửi mạng mà chưa có dữ liệu là chương trình **đứng hình chờ luôn**. Bật Non-blocking thì chưa có gì nó trả về ngay để đi làm việc khác.
+- **`TCP_NODELAY`:** Bình thường mạng hay gom nhiều tin nhỏ lại chờ đủ mới gửi cho tiết kiệm. Bật cái này lên để **có lệnh đặt giá là bắn đi ngay lập tức**, không chờ.
 
-### E. UDP & Stop-and-Wait ARQ + DNS
-- **UDP ARQ (`:5002`):** Mỗi gói tin gắn `seq` tăng dần, gửi theo hàng đợi `pendingQueue` từng subscriber, chờ `ACK:<seq>`. Quá `1200ms` chưa có ACK thì phát lại (tối đa 2 lần), quá 3 lần timeout liên tiếp thì loại subscriber chết.
-- **DNS (`getaddrinfo` / `getnameinfo`):** Lệnh `RESOLVE <domain|ip>` phân giải thuận tên miền → IP và phân giải ngược IP → tên miền.
+### 5. `writev()` / `WSASend()` (Scatter/Gather) — *Bê 1 lần thay vì 2 lần*
+- **Chuyện đời thường:** Thay vì bê cái nhãn (5 byte) chạy ra cửa 1 lần, rồi quay lại bê gói hàng (JSON) chạy ra cửa lần 2 → **`writev()`** cho phép kẹp cả nhãn + hàng vào **1 lần bê duy nhất** xuống hệ điều hành. Nhanh hơn, ít tốn công hơn.
+
+### 6. UDP Stop-and-Wait ARQ & `SIGIO` — *Gửi thư phải có ký nhận*
+- **Stop-and-Wait ARQ:** Mạng UDP gửi nhanh nhưng hay rơi rớt. Nên mỗi tin gửi đi mình đánh số thứ tự (`seq: 1, 2, 3...`). Gửi xong số 1 thì **đứng chờ** bên kia nhắn lại `"ACK:1"` (đã nhận!). Quá **1.2 giây** chưa thấy xác nhận thì **gửi lại** (tối đa 2 lần).
+- **`SIGIO` (Signal-driven I/O):** Thay vì cứ 1 giây lại chạy ra hòm thư ngó xem có thư UDP chưa, mình nhờ hệ điều hành: *"Khi nào có thư tới thì bấm chuông `SIGIO` gọi tôi dậy đọc"*.
 
 ---
 
-## 3. Kịch bản Demo 3 phút trước mặt cô
+## PHẦN 3: KỊCH BẢN DEMO TRƯỚC MẶT CÔ (LÀM ĐÚNG 3 BƯỚC)
 
-Mở 3 cửa sổ terminal:
-1. **Terminal 1 (Server):**
+1. **Mở Terminal 1 (Bật Server):**
    ```bash
    npm run server
    ```
-   *(Chỉ cho cô thấy `:5001 TCP Binary`, `:5002 UDP ARQ`, PID `fork` worker và TID `worker_threads`).*
-2. **Terminal 2 (C Gateway - tùy chọn nếu demo cụm C):**
-   ```bash
-   ./network-core/bin/auction_tcp_gateway.exe 5003 127.0.0.1 5001
-   ```
-3. **Terminal 3 (Client):**
+2. **Mở Terminal 2 (Bật Client):**
    ```bash
    npm run client
    ```
-   Gõ lần lượt:
+3. **Gõ lần lượt 5 lệnh này cho cô xem:**
    ```text
    ping
    resolve google.com
    login bidder2@royalauction.vn Member@123456
-   rooms
    join SERKO-LUX-01
    bid 186000000
    ```
-   *(Hoặc dùng C Client: `./network-core/bin/auction_cli_client.exe 127.0.0.1 5003` và UDP Monitor: `./network-core/bin/udp_arq_monitor.exe 127.0.0.1 5002`).*
+   *(Nếu cô hỏi thêm phần C, mở `./network-core/bin/auction_tcp_gateway.exe 5003 127.0.0.1 5001` và `./network-core/bin/auction_cli_client.exe 127.0.0.1 5003`)*.
 
 ---
 
-## 4. Câu hỏi cô hay hỏi & Câu trả lời ngắn
+## PHẦN 4: CÔ HỎI GÌ THÌ TRẢ LỜI ĐÚNG 1 CÂU NÀY
 
-1. **"Làm sao tránh dính gói / cắt gói TCP?"** → Header 5B có `PayloadLen` (Big-Endian) + `recv_buf` tích lũy, chỉ bóc khi đủ `5 + PayloadLen` byte.
-2. **"Tại sao phải dùng `TCP_NODELAY`?"** → Tắt Nagle để gói đặt giá nhỏ không bị giữ lại chờ gom gói, giảm độ trễ.
-3. **"`writev()` / `WSASend()` khác gì gọi `send()` 2 lần?"** → Gửi cả header và payload trong 1 syscall duy nhất, giảm overhead chuyển ngữ cảnh kernel và tránh tách thành 2 gói TCP khi bật `TCP_NODELAY`.
-4. **"Làm sao tránh Zombie Process khi dùng `fork()`?"** → Cài signal handler `SIGCHLD` gọi `waitpid(-1, NULL, WNOHANG)` trong vòng lặp.
-5. **"UDP mất gói thì sao?"** → Dùng Stop-and-Wait ARQ: đánh số `seq`, chờ `ACK:<seq>`, timeout `1200ms` tự phát lại.
+| Cô hỏi | Bạn trả lời |
+|---|---|
+| **"Em chống dính gói / cắt gói TCP thế nào?"** | *"Dạ em gắn header 5 byte ghi độ dài gói tin ở đầu; bên nhận gom vào buffer đủ đúng số byte mới cắt ra xử lý ạ."* |
+| **"Em dùng Multiplexing ở đâu?"** | *"Dạ Gateway C dùng `poll()` để 1 luồng phục vụ nhiều client, còn Client C dùng `select()` để vừa gõ phím vừa nhận tin từ server ạ."* |
+| **"Em dùng `fork()` và `thread` làm gì?"** | *"Dạ `thread` để xử lý log/hash song song, còn `fork()` tách tiến trình con ghi file log có `flock()` khóa file và dùng `SIGCHLD` chống Zombie ạ."* |
+| **"Advanced I/O của em là gì?"** | *"Dạ em dùng Non-blocking socket, `TCP_NODELAY`, `writev()`/`WSASend()` gửi header+payload trong 1 lần gọi, và `SIGIO` cho UDP monitor ạ."* |
+| **"UDP mất gói thì sao?"** | *"Dạ em làm Stop-and-Wait ARQ: đánh số `seq`, chờ `ACK:<seq>`, quá 1.2 giây không thấy ACK thì tự gửi lại ạ."* |

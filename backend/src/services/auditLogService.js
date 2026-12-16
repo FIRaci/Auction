@@ -10,6 +10,7 @@ function sanitizeLogText(value) {
 
 class AuditLogService {
   constructor() {
+    this.io = null;
     this.forkWorker = null;
     this.threadWorker = null;
     this.forkStats = {
@@ -28,6 +29,10 @@ class AuditLogService {
     };
     this.pendingForkRequests = new Map();
     this.seqCounter = 0;
+  }
+
+  setIO(io) {
+    this.io = io;
   }
 
   setTcpServer(tcpServer) {
@@ -207,7 +212,10 @@ class AuditLogService {
       this.forkWorker.send({ type: 'WRITE_LOG', entry: entryForFile });
     }
 
-    // 5. Real-time push to TCP Admin Console monitors
+    // 5. Real-time push to Admin Dashboard monitors (WS + TCP Console)
+    if (this.io && savedRecord) {
+      this.io.to('admin_monitors').emit('admin:new_log', savedRecord);
+    }
     if (this.tcpServer && savedRecord) {
       this.tcpServer.broadcastAdminLog(savedRecord);
     }

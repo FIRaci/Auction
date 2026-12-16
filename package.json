@@ -1,16 +1,26 @@
 {
-  "name": "royal-auction-cli",
+  "name": "royal-auction",
   "version": "1.0.0",
   "private": true,
-  "description": "RoyalAuction CLI & LTM Network Programming Engine (TCP Binary, UDP ARQ, C Poll/Thread/Fork Gateway)",
+  "description": "RoyalAuction — Real-Time Luxury Auction Platform (React + Express + Socket.IO + Prisma)",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
+    "render:build": "npm --prefix frontend install --include=dev && npm --prefix frontend run build && npm --prefix backend install --include=dev && npm --prefix backend run prisma:generate",
+    "render:start": "npm --prefix backend run start:prod",
     "server": "node backend/src/server.js",
     "client": "node scripts/console-cli.js",
-    "net:build": "node scripts/build-c.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
     "seed": "npm --prefix backend run seed",
+    "net:build": "node scripts/build-c.js",
+    "cli": "node scripts/console-cli.js",
+    "cli:admin": "node scripts/console-cli.js --admin",
+    "sim": "node scripts/sim-bidders.js",
+    "test:e2e": "node scripts/test-e2e.js",
     "test:ltm": "node scripts/test-ltm.js"
   }
 }
+

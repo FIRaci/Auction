@@ -144,6 +144,7 @@ class TcpBinaryServer {
       this.clients.delete(connId);
       if (session.user && session.roomId) {
         await PresenceService.leaveRoom(session.user.id, session.roomId);
+        await this.syncWebMembers(session.roomId);
       }
       auditLogService.logEvent({
         eventType: 'TCP_CLIENT_DISCONNECTED',
@@ -168,6 +169,16 @@ class TcpBinaryServer {
         message: `Lỗi socket TCP (${remoteAddr}): ${err.message}`,
       });
     });
+  }
+
+  async syncWebMembers(roomId) {
+    if (!roomId || !auctionEngine.io) return;
+    try {
+      const members = await PresenceService.getRoomMembers(roomId);
+      auctionEngine.io.to(`room_${roomId}`).emit('room_members_updated', members);
+    } catch {
+      // ignore
+    }
   }
 
   sendFrame(session, opcode, payloadObj) {
@@ -796,6 +807,10 @@ class TcpBinaryServer {
 
       const initData = await auctionEngine.initRoom(roomId);
       const members = await PresenceService.getRoomMembers(roomId);
+      await this.syncWebMembers(roomId);
+      if (presence.switchedFrom && presence.switchedFrom !== roomId) {
+        await this.syncWebMembers(presence.switchedFrom);
+      }
 
       await auditLogService.logEvent({
         eventType: presence.switchedFrom ? 'TCP_ROOM_SWITCHED' : 'TCP_ROOM_JOINED',
@@ -835,6 +850,7 @@ class TcpBinaryServer {
     if (opcode === OPCODES.LEAVE_ROOM) {
       const prevRoom = session.roomId;
       await PresenceService.leaveRoom(session.user.id, prevRoom);
+      await this.syncWebMembers(prevRoom);
       session.roomId = null;
       session.state = STATES.AUTHENTICATED;
       this.sendFrame(session, OPCODES.RESPONSE_OK, {
