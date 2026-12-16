@@ -5,10 +5,10 @@ import { useAuth } from '../../context/AuthContext';
 
 export function TopupModal({ isOpen, onClose }) {
   const { token, user, refreshMe } = useAuth();
-  const [cardNumber, setCardNumber] = useState('4111 2222 3333 4444');
-  const [phone, setPhone] = useState(user?.phone || '0901234567');
+  const [cardNumber, setCardNumber] = useState('');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [pin, setPin] = useState('');
-  const [amount, setAmount] = useState('500000000');
+  const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Activity, Layers, Plus, TrendingUp, Users } from 'lucide-react';
+import { Activity, Layers, Plus, Trash2, TrendingUp, Users } from 'lucide-react';
 import { formatVND } from '../../config/api';
 import { ProductImageViewer } from '../common/product-image-viewer';
 import { HoverLayersQueueIcon } from '../icons/itshover-animated-icons';
@@ -37,6 +37,7 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
   roomStatus = 'LIVE',
   user = null,
   onOpenSellModal,
+  onCancelItem,
 }) {
   const [activeTab, setActiveTab] = useState('stream');
   const [timelineItemId, setTimelineItemId] = useState(null);
@@ -200,11 +201,13 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                   const statusMeta = ITEM_STATUS_LABEL[item.status] || ITEM_STATUS_LABEL.WAITING;
                   const isActive = item.id === activeItemId;
                   return (
-                    <button
-                      type="button"
+                    <div
                       key={item.id}
                       onClick={() => setTimelineItemId(item.id)}
-                      className={`w-full text-left rounded-xl p-3 border flex items-center gap-3 transition-colors hover:border-[#9ec5f8] ${
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === 'Enter' && setTimelineItemId(item.id)}
+                      className={`w-full text-left rounded-xl p-3 border flex items-center gap-3 transition-colors hover:border-[#9ec5f8] cursor-pointer ${
                         isActive
                           ? 'bg-[#f8fbff] border-[#9ec5f8]'
                           : 'bg-white border-[#eceef2]'
@@ -236,7 +239,20 @@ export const LiveBidStreamAndQueue = React.memo(function LiveBidStreamAndQueue({
                             : formatVND(item.currentPrice || item.startingPrice)}
                         </p>
                       </div>
-                    </button>
+                      {item.status === 'WAITING' && onCancelItem && (item.sellerId === currentUserId || user?.role === 'ADMIN') && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCancelItem(item.id, item.title);
+                          }}
+                          title="Rút vật phẩm khỏi hàng đợi"
+                          className="p-2 rounded-lg text-[#8a8d96] hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })
               )}

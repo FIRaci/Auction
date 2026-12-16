@@ -31,6 +31,7 @@ export function HomePage({
       <SerkoHeroSection
         activeLiveRoom={activeLiveRoom}
         spotItem={spotItem}
+        user={user}
         onEnterRoom={onEnterRoom}
         onNavigate={onNavigate}
       />

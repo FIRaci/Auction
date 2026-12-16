@@ -203,6 +203,7 @@ export function RoomDetailPage({
         type: payload?.result === 'SOLD' ? 'success' : 'error',
         message: payload?.message || 'Đã gõ búa kết thúc lượt đấu giá.',
       });
+      if (token) refreshMe();
       fetchRoomDetails();
     };
 
@@ -225,6 +226,7 @@ export function RoomDetailPage({
           payload?.message ||
           `Vật phẩm đã được chốt giá bởi ${payload?.buyer?.fullName || 'thành viên'}!`,
       });
+      if (token) refreshMe();
       fetchRoomDetails();
     };
 
@@ -300,6 +302,26 @@ export function RoomDetailPage({
       setFeedback({ type: 'error', message: err.message || 'Không thể chuyển phòng.' });
     } finally {
       setSwitchingRoom(false);
+    }
+  };
+
+  const handleStartRoom = async () => {
+    try {
+      const res = await apiRequest(`/rooms/${roomId}/start`, 'POST', null, token);
+      setFeedback({ type: 'success', message: res.message || 'Đã mở phiên đấu giá LIVE!' });
+      await fetchRoomDetails();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Không thể mở phiên.' });
+    }
+  };
+
+  const handleCancelItem = async (itemId, itemTitle) => {
+    try {
+      const res = await apiRequest(`/items/${itemId}`, 'DELETE', null, token);
+      setFeedback({ type: 'success', message: res.message || `Đã rút vật phẩm "${itemTitle}" khỏi hàng đợi.` });
+      await fetchRoomDetails();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Không thể rút vật phẩm.' });
     }
   };
 
@@ -436,6 +458,16 @@ export function RoomDetailPage({
               <RefreshCw className="w-4 h-4" />
             </button>
 
+            {user && room?.status === 'UPCOMING' && (room?.createdById === user.id || user.role === 'ADMIN') && (
+              <button
+                type="button"
+                onClick={handleStartRoom}
+                className="serko-btn-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5"
+              >
+                Mở Phiên Live
+              </button>
+            )}
+
             {user && room?.status !== 'ENDED' && (
               <button
                 type="button"
@@ -559,6 +591,7 @@ export function RoomDetailPage({
                   roomStatus={room.status}
                   user={user}
                   onOpenSellModal={() => onOpenSellModal(roomId)}
+                  onCancelItem={handleCancelItem}
                 />
               </div>
             </div>

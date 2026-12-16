@@ -17,10 +17,18 @@ import {
  * Full-bleed Serko.ai hero section (.hero1_wrap .u-gradient-bg-1)
  * with 3D dotted globe backdrop, centered typography, and floating 4-card live lot cluster.
  */
-export function SerkoHeroSection({ activeLiveRoom, spotItem, onEnterRoom, onNavigate }) {
+export function SerkoHeroSection({ activeLiveRoom, spotItem, user, onEnterRoom, onNavigate }) {
   const displayItem = spotItem || activeLiveRoom?.activeItem;
-  const currentPrice = displayItem?.currentPrice || displayItem?.startingPrice || 185100000;
-  const buyNowPrice = displayItem?.buyNowPrice || 420000000;
+  const currentPrice = displayItem?.currentPrice ?? displayItem?.startingPrice ?? 0;
+  const buyNowPrice = displayItem?.buyNowPrice ?? null;
+  const heroIdentityName = user?.fullName || activeLiveRoom?.creator?.fullName || 'Khách tham quan';
+  const heroIdentityRole = user
+    ? user.role === 'ADMIN'
+      ? 'Quản trị viên • Verified'
+      : 'Hội viên • Verified'
+    : activeLiveRoom
+      ? `Chủ phòng • ${activeLiveRoom.participantCount ?? 0} đang online`
+      : 'Đăng nhập để đấu giá';
 
   return (
     <section className="serko-hero-gradient relative overflow-hidden pt-10 sm:pt-14 pb-0">
@@ -125,17 +133,15 @@ export function SerkoHeroSection({ activeLiveRoom, spotItem, onEnterRoom, onNavi
             <div className="md:col-span-4 bg-[#f6f6f6] rounded-[20px] p-4 border border-black/[0.06] shadow-serko-card flex flex-col justify-between">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80"
-                    alt="Trần Minh Quân"
-                    className="w-12 h-12 rounded-2xl object-cover border border-black/10 shrink-0"
-                  />
+                  <div className="w-12 h-12 rounded-2xl bg-[#17181c] text-white font-bold text-base flex items-center justify-center border border-black/10 shrink-0">
+                    {heroIdentityName.charAt(0).toUpperCase()}
+                  </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-[#17181c] truncate">
-                      Trần Minh Quân
+                      {heroIdentityName}
                     </div>
                     <div className="text-xs text-[#4b4f57] truncate">
-                      Nhà Sưu Tầm • Verified
+                      {heroIdentityRole}
                     </div>
                   </div>
                 </div>
@@ -206,11 +212,7 @@ export function SerkoHeroSection({ activeLiveRoom, spotItem, onEnterRoom, onNavi
                     <span>Giá chốt</span>
                   </div>
                   <div className="text-xs font-mono font-bold text-[#17181c]">
-                    {displayItem?.buyNowPrice > 0
-                      ? formatVND(displayItem.buyNowPrice)
-                      : displayItem
-                        ? 'Tùy chọn'
-                        : formatVND(buyNowPrice)}
+                    {buyNowPrice > 0 ? formatVND(buyNowPrice) : 'Không áp dụng'}
                   </div>
                 </div>
                 {activeLiveRoom && (
